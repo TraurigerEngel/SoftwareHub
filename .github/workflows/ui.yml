@@ -1,0 +1,22 @@
+name: HF4 Edge smoke
+on:
+  push:
+    branches: [preview/hf4]
+    paths: ['.github/workflows/ui.yml','scripts/smoke-hf4.cjs','web/**']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - run: npm ci --no-fund --no-audit --ignore-scripts --include=optional
+      - run: npm run build:web
+      - run: npm install --no-save --ignore-scripts --no-fund --no-audit playwright-core@1.55.0
+      - run: node scripts/smoke-hf4.cjs
