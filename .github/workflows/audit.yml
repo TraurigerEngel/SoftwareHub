@@ -1,0 +1,21 @@
+name: Software Hub source audit
+on:
+  push:
+    branches: [preview/hf4]
+    paths: ['.github/workflows/audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - run: npm ci --no-fund --no-audit --ignore-scripts --include=optional
+      - run: npm run build:web
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib catalog_online_smoke -- --ignored --nocapture

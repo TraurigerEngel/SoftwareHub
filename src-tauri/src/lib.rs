@@ -1716,3 +1716,21 @@ mod cache_tests {
     }
 
 }
+
+#[test]
+#[ignore = "Explicit network smoke test against embedded public sources"]
+fn catalog_online_smoke() {
+    let list:Vec<_>=catalog().into_iter().filter(|p|source_is_automatic(p,&sources())).collect();
+    let next=std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope|{
+        for _ in 0..3 {
+            scope.spawn(||while let Some(p)=list.get(next.fetch_add(1,AtomicOrdering::Relaxed)) {
+                let id=field(p,"id");
+                let started=std::time::Instant::now();
+                let result=tauri::async_runtime::block_on(check_version(id.to_owned(),Some(11000)));
+                let status=if result["configuredFallback"]==true {"reserve"} else if result["ok"]==true {"online"} else {"error"};
+                println!("HUBCHECK {} {} {} {} {}",id, status,started.elapsed().as_millis(),safe_log_text(field(&result,"version")), safe_log_text(field(&result,"reason")));
+            });
+        }
+    });
+}
