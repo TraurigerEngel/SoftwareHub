@@ -558,7 +558,7 @@ let stopRequested = false;
 el('stopRefresh')?.addEventListener('click', () => {
   stopRequested = true;
   el('stopRefresh').disabled = true;
-  el('stopRefresh').textContent = 'Завершаю текущие запросы…';
+  el('stopRefresh').textContent = 'Остановка…';
 });
 async function checkProgramWithTimeout(program, timeoutMs = PROGRAM_CHECK_TIMEOUT_MS) {
   let timer = null;

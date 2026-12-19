@@ -56,7 +56,15 @@ async function run(browser, reducedMotion) {
   await page.click('#refreshBtn');
   await page.waitForFunction(()=>fixture.active>0);
   assert.equal(await page.locator('.loading-spinner').evaluate(el=>getComputedStyle(el).animationIterationCount),'infinite');
-  await page.click('#stopRefresh');
+  const stop = page.locator('#stopRefresh');
+  const box = await stop.boundingBox();
+  assert.equal(box.width,106);
+  assert.equal(box.height,28);
+  const count = await page.locator('#loadingCount').boundingBox();
+  assert.ok(box.y > count.y + count.height);
+  await stop.click();
+  assert.equal(await stop.textContent(),'Остановка…');
+  assert.ok(await stop.evaluate(el=>el.offsetWidth===106 && el.offsetHeight===28 && el.scrollWidth<=el.clientWidth));
   await page.waitForFunction(()=>fixture.summaries.length===2);
   const b=await page.evaluate(()=>fixture);
   assert.equal(b.summaries[1].status,'cancelled');

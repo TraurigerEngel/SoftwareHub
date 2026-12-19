@@ -8,4 +8,30 @@ html[data-startup="ready"] .pagination:not(.hidden) {
   animation: none !important;
   transition: none !important;
 }
-#stopRefresh { margin: 12px auto; }
+
+#stopRefresh {
+  display: block;
+  box-sizing: border-box;
+  width: 106px;
+  height: 28px;
+  margin: 12px auto 0;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  border-radius: 8px;
+  color: #f4d5a5;
+  border-color: rgba(222,176,106,.33);
+  background: rgba(75,53,29,.24);
+}
+#stopRefresh:hover:enabled {
+  color: #ffe4b9;
+  border-color: rgba(230,185,117,.53);
+  background: rgba(90,62,32,.34);
+}
+#stopRefresh:disabled {
+  transform: none;
+  box-shadow: none;
+  cursor: wait;
+  opacity: .8;
+}

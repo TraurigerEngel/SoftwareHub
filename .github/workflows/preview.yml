@@ -1,7 +1,7 @@
-name: Software Hub HF4 preview
+name: Software Hub HF5 preview
 on:
   push:
-    branches: [preview/hf4]
+    branches: [preview/hf5]
     paths-ignore: ['.github/workflows/audit.yml', 'scripts/smoke-hf4.cjs', '.github/workflows/ui.yml']
 permissions:
   contents: read
@@ -47,7 +47,7 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: SoftwareHub-HF4-win-x64
+          name: SoftwareHub-HF5-win-x64
           path: Preview/SoftwareHub.exe
           if-no-files-found: error
   tests:

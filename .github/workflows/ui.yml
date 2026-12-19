@@ -1,7 +1,7 @@
-name: HF4 Edge smoke
+name: HF5 Edge smoke
 on:
   push:
-    branches: [preview/hf4]
+    branches: [preview/hf5]
     paths: ['.github/workflows/ui.yml','scripts/smoke-hf4.cjs','web/**']
 permissions:
   contents: read
