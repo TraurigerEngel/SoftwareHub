@@ -3,7 +3,7 @@
 param()
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSCommandPath
-$version = '0.7.5'
+$version = '0.7.6'
 $logs = Join-Path $root 'BuildLogs'
 New-Item -Path $logs -ItemType Directory -Force | Out-Null
 $log = Join-Path $logs ('build-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'.txt')
@@ -52,9 +52,9 @@ try {
         Run 'npm.cmd' @('run','verify:release') 'Verify Windows x64 PE, manifest, hash and empty portable-data'
         Write-Host "`n>>> Create final source/portable ZIPs + SHA256SUMS" -ForegroundColor Cyan
         & (Join-Path $root 'MAKE-FINAL-ARCHIVES.ps1')
-        $artifact = Join-Path $root 'Artifacts\Software_Hub_v0.7.5_Stable'
-        Assert ((Test-Path -LiteralPath (Join-Path $artifact 'Software_Hub_v0.7.5_Stable_Portable.zip') -PathType Leaf)) 'Portable ZIP is missing.'
-        Assert ((Test-Path -LiteralPath (Join-Path $artifact 'Software_Hub_v0.7.5_Stable_Source.zip') -PathType Leaf)) 'Source ZIP is missing.'
+        $artifact = Join-Path $root 'Artifacts\Software_Hub_v0.7.6_Stable'
+        Assert ((Test-Path -LiteralPath (Join-Path $artifact 'Software_Hub_v0.7.6_Stable_Portable.zip') -PathType Leaf)) 'Portable ZIP is missing.'
+        Assert ((Test-Path -LiteralPath (Join-Path $artifact 'Software_Hub_v0.7.6_Stable_Source.zip') -PathType Leaf)) 'Source ZIP is missing.'
         Assert ((Test-Path -LiteralPath (Join-Path $artifact 'SHA256SUMS.txt') -PathType Leaf)) 'SHA256SUMS.txt is missing.'
         $ok = $true
         Write-Host "`nBUILD AND PACKAGE COMPLETED" -ForegroundColor Green

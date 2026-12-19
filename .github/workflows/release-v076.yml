@@ -1,0 +1,130 @@
+name: Software Hub v0.7.6 Stable
+on:
+  push:
+    branches: [release/v0.7.6]
+    paths: ['.github/workflows/release-v076.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - run: npm ci --no-fund --no-audit --ignore-scripts --include=optional
+      - run: npm run build:release
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory Preview
+          Copy-Item src-tauri/target/release/software-hub-tauri.exe Preview/SoftwareHub.exe
+          Get-FileHash Preview/SoftwareHub.exe | Format-List
+      - name: Native Windows launch
+        shell: pwsh
+        run: |
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public class Dwm {
+            [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
+          }
+          "@
+          $app = Start-Process ./Preview/SoftwareHub.exe -PassThru
+          try {
+            Start-Sleep -Seconds 7
+            $app.Refresh()
+            if ($app.HasExited -or !$app.Responding -or $app.MainWindowHandle -eq 0) { throw 'No responsive native window' }
+            $hidden = 1
+            $result = [Dwm]::DwmGetWindowAttribute($app.MainWindowHandle,14,[ref]$hidden,4)
+            Write-Host "Window $($app.MainWindowTitle) DWM $result cloak $hidden"
+            if ($result -eq 0 -and ($hidden -band 1)) { throw 'Window still cloaked' }
+          } finally {
+            if (!$app.HasExited) { $app.Kill() }
+          }
+      - name: Pack and verify archives
+        shell: pwsh
+        run: |
+          $prefix = 'Software_Hub_v0.7.6_Stable'
+          New-Item -ItemType Directory out,clean,clean/portable-data | Out-Null
+          Copy-Item Preview/SoftwareHub.exe,README-STABLE.txt,LICENSE clean/
+          Compress-Archive Preview/SoftwareHub.exe "out/${prefix}_Update.zip"
+          [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path clean).Path,"$pwd/out/${prefix}_Portable.zip")
+          git archive --format=zip --output="out/${prefix}_Source.zip" HEAD
+          if ($LASTEXITCODE) {throw 'Source archive failed'}
+          foreach ($kind in 'Portable','Update','Source') {
+            Expand-Archive "out/${prefix}_$kind.zip" "check$kind"
+          }
+          if ((Get-ChildItem checkUpdate -Recurse -Force).Count -ne 1) {throw 'Unexpected update contents'}
+          foreach ($dir in 'checkPortable','checkUpdate') {
+            if ((Get-FileHash "$dir/SoftwareHub.exe").Hash -ne (Get-FileHash Preview/SoftwareHub.exe).Hash) {throw 'Wrong executable'}
+          }
+          if (!(Test-Path checkPortable/portable-data) -or (Get-ChildItem checkPortable/portable-data -Force)) {throw 'Invalid portable folder'}
+          if (Test-Path checkSource/portable-data) {throw 'Unexpected user data'}
+          Push-Location checkSource
+          npm run verify
+          if ($LASTEXITCODE) {throw 'Invalid source archive'}
+          Pop-Location
+          Get-ChildItem out/*.zip | ForEach-Object { (Get-FileHash $_.FullName).Hash.ToLowerInvariant() + '  ' + $_.Name } | Set-Content out/SHA256SUMS.txt -Encoding ascii
+          Get-Content out/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-v076
+          path: out/*
+          if-no-files-found: error
+  tests:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - run: npm ci --no-fund --no-audit --ignore-scripts --include=optional
+      - run: npm run build:web
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib catalog_online_smoke -- --ignored --nocapture
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib crystal_online_backup -- --ignored --nocapture
+  interface:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - run: npm ci --no-fund --no-audit --ignore-scripts --include=optional
+      - run: npm run build:web
+      - run: npm install --no-save --ignore-scripts --no-fund --no-audit playwright-core@1.55.0
+      - run: node scripts/smoke-hf4.cjs
+  release:
+    needs: [windows, tests, interface]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-v076
+          path: out
+      - name: Publish stable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          sha256sum -c SHA256SUMS.txt
+          gh release create v0.7.6 *.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title 'Software Hub v0.7.6 Stable' --notes-file ../RELEASE_NOTES_RU.md --latest
+          mkdir check
+          gh release download v0.7.6 -D check
+          cd check
+          sha256sum -c SHA256SUMS.txt

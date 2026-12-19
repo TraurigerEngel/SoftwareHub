@@ -3,11 +3,11 @@
 param([switch]$ConfirmedSmokeTest)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSCommandPath
-$version = '0.7.5'
+$version = '0.7.6'
 $tag = "v$version"
 $repo = 'TraurigerEngel/SoftwareHub'
-# Audited HEAD of main on 2026-11-16. Refuse if it has changed since preparation.
-$expectedMainSha = 'b2b002a146366a298bbca90ddf1966eac0a8ac4a'
+# Audited HEAD of main on 2026-12-19. Refuse if it has changed since preparation.
+$expectedMainSha = 'c59253965109dfdaf2adf13184aaa621d53cdd36'
 $assets = Join-Path $root ('Artifacts\Software_Hub_v'+$version+'_Stable')
 $prefix = 'Software_Hub_v'+$version+'_Stable'
 $portableZip = Join-Path $assets ($prefix+'_Portable.zip')
@@ -79,7 +79,7 @@ try {
     Run 'gh.exe' @('auth','setup-git') 'Configure GitHub HTTPS credentials for git'
     Run 'git.exe' @('clone','--quiet','--depth','1','--branch','main',$remoteUrl,$clone) 'Clone protected publishing workspace'
     $remoteHead = (& git.exe -C $clone rev-parse HEAD).Trim()
-    Assert ($LASTEXITCODE -eq 0 -and $remoteHead -eq $expectedMainSha) "main changed since the verified v0.7.4 baseline: $remoteHead. Stop and review before publishing."
+    Assert ($LASTEXITCODE -eq 0 -and $remoteHead -eq $expectedMainSha) "main changed since the verified v0.7.5 baseline: $remoteHead. Stop and review before publishing."
     $remoteTag = & git.exe -C $clone ls-remote --tags origin ('refs/tags/'+$tag)
     Assert ($LASTEXITCODE -eq 0 -and -not $remoteTag) "Tag $tag already exists; refusing to overwrite."
 
@@ -116,13 +116,13 @@ try {
     Run 'git.exe' @('-C',$clone,'fetch','origin','main','--quiet') 'Re-check remote main'
     $nowHead = (& git.exe -C $clone rev-parse 'origin/main').Trim()
     Assert ($LASTEXITCODE -eq 0 -and $nowHead -eq $expectedMainSha) 'Remote main changed while staging; aborting.'
-    Run 'git.exe' @('-C',$clone,'commit','-m','release: Software Hub v0.7.5 catalog expansion (141 cards)') 'Commit v0.7.5 curated source files'
+    Run 'git.exe' @('-C',$clone,'commit','-m','release: Software Hub v0.7.6 manual refresh and startup (141 cards)') 'Commit v0.7.6 curated source files'
     Run 'git.exe' @('-C',$clone,'push','origin','HEAD:refs/heads/main') 'Push main (fast-forward only)'
-    Run 'git.exe' @('-C',$clone,'tag','-a',$tag,'-m','Software Hub v0.7.5 Stable Catalog Expansion') 'Create annotated release tag'
-    Run 'git.exe' @('-C',$clone,'push','origin',('refs/tags/'+$tag)) 'Publish v0.7.5 tag'
+    Run 'git.exe' @('-C',$clone,'tag','-a',$tag,'-m','Software Hub v0.7.6 Stable Manual Refresh & Startup') 'Create annotated release tag'
+    Run 'git.exe' @('-C',$clone,'push','origin',('refs/tags/'+$tag)) 'Publish v0.7.6 tag'
     $notes = Join-Path $clone 'RELEASE_NOTES_RU.md'
     Run 'gh.exe' @('release','create',$tag,$portableZip,$sourceZip,$checksums,'--repo',$repo,'--verify-tag',
-        '--title','Software Hub v0.7.5 Stable — Catalog Expansion','--notes-file',$notes) 'Create GitHub Release and upload verified assets'
+        '--title','Software Hub v0.7.6 Stable — Manual Refresh & Startup','--notes-file',$notes) 'Create GitHub Release and upload verified assets'
     Run 'gh.exe' @('release','view',$tag,'--repo',$repo,'--json','tagName,assets') 'Verify published GitHub Release'
     Write-Host "`nGITHUB RELEASE PUBLISHED: https://github.com/$repo/releases/tag/$tag" -ForegroundColor Green
 } catch {

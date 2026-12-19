@@ -1,8 +1,8 @@
 # Software Hub 🚀
 
-**v0.7.5 Stable — Catalog Expansion (141 Cards)** · Windows 11 x64 · Tauri 2 / Rust · Portable.
+**v0.7.6 Stable — Manual Refresh & Startup (141 Cards)** · Windows 11 x64 · Tauri 2 / Rust · Portable.
 
-**Software Hub** — каталог программ и полезных сайтов с поиском, фильтрами, ссылками на официальные источники и ручной проверкой новых версий. Тёмный интерфейс Cinema Mono, фиолетово-розовые акценты и анимированные частицы.
+**Software Hub** — каталог программ и полезных сайтов с поиском, фильтрами, ссылками на официальные источники и ручной проверкой новых версий. Тёмный интерфейс Cinema Mono, золотистые акценты и анимированные частицы.
 
 [**Релизы**](https://github.com/TraurigerEngel/SoftwareHub/releases) · [Описание изменений](RELEASE_NOTES_RU.md) · [Конфиденциальность](GITHUB_PRIVACY_RU.md)
 
@@ -15,11 +15,11 @@
 - Проверка HTTPS в Rust с обновлёнными `rustls-webpki 0.103.16` и `webpki-roots 1.0.10`.
 - Портативная папка `portable-data`; персональные данные остаются локально.
 
-> **v0.7.5** расширяет каталог на базе опубликованной v0.7.4 без изменения UI, Rust-кода и логики ручной проверки версий. 141 карточка, список — [CATALOG_UPDATE_RU.md](CATALOG_UPDATE_RU.md).
+> **v0.7.6** убирает общий лимит проверки и задержку заставки. Для обновления скачайте архив Update и замените только SoftwareHub.exe в папке приложения.
 
 ## Установка
 
-1. Скачайте `Software_Hub_v0.7.5_Stable_Portable.zip` в разделе Assets GitHub Release.
+1. Скачайте `Software_Hub_v0.7.6_Stable_Portable.zip` в разделе Assets GitHub Release.
 2. Распакуйте ZIP в отдельную папку.
 3. Запустите `SoftwareHub.exe` рядом с пустой папкой `portable-data`. Нужен **Microsoft WebView2 Runtime**.
 
@@ -40,7 +40,7 @@ cargo test --manifest-path .\src-tauri\Cargo.toml --locked --lib
 
 ## Документы
 
-- [RELEASE_NOTES_RU.md](RELEASE_NOTES_RU.md) — изменения v0.7.5.
+- [RELEASE_NOTES_RU.md](RELEASE_NOTES_RU.md) — изменения v0.7.6.
 - [BUILD_AND_RELEASE_RU.md](BUILD_AND_RELEASE_RU.md) — локальная сборка и GitHub Release.
 - [RELEASE_CHECKLIST_RU.md](RELEASE_CHECKLIST_RU.md) — контрольный список публикации.
 - [GITHUB_PRIVACY_RU.md](GITHUB_PRIVACY_RU.md) — правила для приватных данных.
