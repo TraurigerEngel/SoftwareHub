@@ -26,8 +26,14 @@ const VERSION_TTL_SECONDS: i64 = 6 * 60 * 60;
 const CATALOG: &str = include_str!("../../data/programs.json");
 const SOURCES: &str = include_str!("../../data/sources.json");
 
-fn catalog() -> Vec<Value> { serde_json::from_str(CATALOG).expect("verified catalog") }
-fn sources() -> Value { serde_json::from_str(SOURCES).expect("verified sources") }
+fn catalog() -> &'static [Value] {
+    static DATA: std::sync::OnceLock<Vec<Value>> = std::sync::OnceLock::new();
+    DATA.get_or_init(|| serde_json::from_str(CATALOG).expect("verified catalog"))
+}
+fn sources() -> &'static Value {
+    static DATA: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    DATA.get_or_init(|| serde_json::from_str(SOURCES).expect("verified sources"))
+}
 fn field<'a>(v: &'a Value, key: &str) -> &'a str { v.get(key).and_then(Value::as_str).unwrap_or("") }
 fn normalized_https(value: &str) -> Option<String> {
     let url = url::Url::parse(value).ok()?;
@@ -227,7 +233,7 @@ fn append_line_to_log(dir: &Path, filename: &str, text: &str) -> Result<(), Stri
 }
 fn append_check_log_in(dir: &Path, filename: &str, event: &Value) -> Result<(), String> {
     let id = field(event, "programId");
-    let program = catalog().into_iter().find(|p|field(p,"id") == id).ok_or("Unknown log program ID")?;
+    let program = catalog().iter().find(|p|field(p,"id") == id).ok_or("Unknown log program ID")?;
     let status = field(event, "status");
     let label = match status {
         "changed" => "ИЗМЕНЕНИЕ",
@@ -250,6 +256,7 @@ fn append_check_log_in(dir: &Path, filename: &str, event: &Value) -> Result<(), 
 }
 fn finish_check_log_in(dir: &Path, filename: &str, summary: &Value) -> Result<(), String> {
     let status = match field(summary, "status") {
+        "cancelled" => "Остановлено пользователем",
         "completed" => "Завершено",
         "offline" => "Прервано: нет подключения к интернету",
         "error" => "Прервано из-за ошибки",
@@ -910,7 +917,7 @@ fn check_official(p: &Value, source: &Value, adapter: &str, client: &reqwest::bl
 }
 #[tauri::command]
 async fn check_version(program_id:String,max_timeout_ms:Option<u64>) -> Value {
-    let Some(program)=catalog().into_iter().find(|p|field(p,"id")==program_id) else {return default_failure("unknown-program")};
+    let Some(program)=catalog().iter().find(|p|field(p,"id")==program_id) else {return default_failure("unknown-program")};
     let sid=field(&program["versionSource"],"sourceId").to_owned();
     let configs=sources();
     let adapter=field(&configs[&sid],"adapter").to_owned();
@@ -920,8 +927,20 @@ async fn check_version(program_id:String,max_timeout_ms:Option<u64>) -> Value {
         let source=&program["versionSource"];
         // Guru3D and its index may block automated traffic; reserve enough of
         // the UI's 11-second budget for RTSS's verified WinGet fallback.
-        let vendor_timeout = if field(&program,"id") == "rtss" { timeout.min(1800) } else { timeout };
-        let Ok(client)=http_client(vendor_timeout) else {return default_failure("network-client")};
+        let attempts = if adapter == "github-releases" { 2 } else {
+            source.get("urls").and_then(Value::as_array).map_or(1, |a| a.len().max(1) as u64)
+        };
+        let vendor_timeout = if field(&program,"id") == "rtss" { timeout.min(1800) }
+            else { (timeout.saturating_sub(1000) / attempts).max(500) };
+        // Share TLS sessions for the common timeout profiles. Custom budgets stay local.
+        static SINGLE: std::sync::OnceLock<reqwest::blocking::Client> = std::sync::OnceLock::new();
+        static DOUBLE: std::sync::OnceLock<reqwest::blocking::Client> = std::sync::OnceLock::new();
+        let slot = match vendor_timeout { 10000 => Some(&SINGLE), 5000 => Some(&DOUBLE), _ => None };
+        let client = if let Some(c) = slot.and_then(|s| s.get()) { c.clone() }
+            else if let Ok(c) = http_client(vendor_timeout) {
+                if let Some(s) = slot { let _ = s.set(c.clone()); }
+                c
+            } else { return default_failure("network-client"); };
         match adapter.as_str() {
             "github-releases"=>check_github(&program,source,&configs,&client),
             "official-page"|"dotnet-official"|"official-download"=>check_official(&program,source,&adapter,&client),
@@ -1167,6 +1186,14 @@ mod taskbar_autohide {
         })
     }
 
+    pub fn cloak(window: &WebviewWindow, hidden: bool) -> bool {
+        const DWMWA_CLOAK: u32 = 13;
+        let Ok(native) = window.hwnd() else { return false; };
+        let value = hidden as i32;
+        unsafe { DwmSetWindowAttribute(native.0 as *mut c_void, DWMWA_CLOAK,
+            (&value as *const i32).cast(), size_of::<i32>() as u32) >= 0 }
+    }
+
     pub fn apply(window: &WebviewWindow) {
         // Temporary A/B fallback without reinstalling or changing files:
         // $env:SOFTWAREHUB_TASKBAR_MODE='legacy'; & '...\Software Hub.exe'
@@ -1222,10 +1249,23 @@ mod taskbar_autohide {
 }
 
 
+#[cfg(windows)]
+static HIDDEN_FOR_PAINT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[tauri::command]
+fn reveal_catalog(window: tauri::WebviewWindow) {
+    #[cfg(windows)]
+    if HIDDEN_FOR_PAINT.swap(false, AtomicOrdering::AcqRel) {
+        if !taskbar_autohide::cloak(&window, false) {
+            HIDDEN_FOR_PAINT.store(true, AtomicOrdering::Release);
+        }
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
-            get_catalog,get_version_cache,set_version_cache,get_startup_refresh_ids,
+            reveal_catalog,get_catalog,get_version_cache,set_version_cache,get_startup_refresh_ids,
             start_version_check_log,append_version_check_log,finish_version_check_log,
             open_external,copy_catalog_text,is_internet_available,check_version,
             minimize_window,toggle_maximize_window,close_window
@@ -1237,6 +1277,7 @@ pub fn run() {
             // only bottom auto-hidden taskbar setups to a frameless normal HWND.
             #[cfg(windows)]
             {
+                HIDDEN_FOR_PAINT.store(taskbar_autohide::cloak(&window,true), AtomicOrdering::Release);
                 window.maximize()?;
                 taskbar_autohide::apply(&window);
                 let observed = window.clone();
@@ -1247,6 +1288,13 @@ pub fn run() {
                 });
             }
             window.show()?;
+            #[cfg(windows)]
+            if HIDDEN_FOR_PAINT.load(AtomicOrdering::Acquire) {
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(2));
+                    reveal_catalog(window);
+                });
+            }
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -1359,7 +1407,7 @@ mod cache_tests {
 
     #[test]
     fn cpu_z_streaming_extracts_only_official_classic_x86_x64() {
-        let p = catalog().into_iter().find(|p| field(p,"id") == "cpu-z").unwrap();
+        let p = catalog().iter().find(|p| field(p,"id") == "cpu-z").unwrap();
         let source = &p["versionSource"];
         let html = "<div>Version 99.99 for windows® ARM64</div>\n\
             <script>let title = 'CLASSIC VERSIONS Version 88.88 for windows® x86/x64';</script>\n\
@@ -1396,7 +1444,7 @@ mod cache_tests {
 
     #[test]
     fn cpu_z_stream_never_promotes_truncated_unrelated_page() {
-        let p = catalog().into_iter().find(|p| field(p,"id") == "cpu-z").unwrap();
+        let p = catalog().iter().find(|p| field(p,"id") == "cpu-z").unwrap();
         let source = &p["versionSource"];
         let mut reader = std::io::Cursor::new(b"<h3>CUSTOM VERSIONS</h3> Version 4.00 for windows x86/x64");
         assert_eq!(read_cpu_z_classic_early(&mut reader,source).unwrap(), None);
@@ -1437,7 +1485,7 @@ mod cache_tests {
 
     #[test]
     fn rtss_official_index_requires_exact_link_and_matching_release_title() {
-        let p = catalog().into_iter().find(|p| field(p,"id") == "rtss").unwrap();
+        let p = catalog().iter().find(|p| field(p,"id") == "rtss").unwrap();
         let source=&p["versionSource"];
         let base="https://www.guru3d.com/pages/";
         let good=r#"<a href='/download/rtss-rivatuner-statistics-server-download/'>Guru3D RTSS Rivatuner Statistics Server Download 7.3.7</a>"#;
@@ -1454,7 +1502,7 @@ mod cache_tests {
 
     #[test]
     fn rtss_html_probe_finds_only_official_release_title_not_other_downloads() {
-        let p = catalog().into_iter().find(|p| field(p, "id") == "rtss").unwrap();
+        let p = catalog().iter().find(|p| field(p, "id") == "rtss").unwrap();
         let source = &p["versionSource"];
         let page = "<h1>Guru3D RTSS Rivatuner Statistics Server Download 7.3.7</h1>\n<p>MSI Afterburner 4.6.8 / NVIDIA driver 999.99</p>";
         let matches = match_pattern(&strip_html(page), source, "versionPattern", field(source, "versionPatternFlags"));
@@ -1472,7 +1520,7 @@ mod cache_tests {
 
     #[test]
     fn visualcpp_stays_manual_without_version_metadata() {
-        let p = catalog().into_iter().find(|p| field(p, "id") == "visualcpp").unwrap();
+        let p = catalog().iter().find(|p| field(p, "id") == "visualcpp").unwrap();
         let s = &p["versionSource"];
         assert!(field(s, "sourceId").is_empty());
         assert!(s.get("url").is_none());
@@ -1647,7 +1695,7 @@ mod cache_tests {
     }
     #[test]
     fn python_windows_latest_stable_release_handles_encoded_separators() {
-        let program = catalog().into_iter().find(|p| field(p, "id") == "python-windows").unwrap();
+        let program = catalog().iter().find(|p| field(p, "id") == "python-windows").unwrap();
         let source = &program["versionSource"];
         assert_eq!(field(source, "fallbackVersion"), "3.14.7");
         let examples = [
@@ -1720,7 +1768,7 @@ mod cache_tests {
 #[test]
 #[ignore = "Explicit network smoke test against embedded public sources"]
 fn catalog_online_smoke() {
-    let list:Vec<_>=catalog().into_iter().filter(|p|source_is_automatic(p,&sources())).collect();
+    let list:Vec<_>=catalog().iter().filter(|p|source_is_automatic(p,&sources())).collect();
     let next=std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope|{
         for _ in 0..3 {

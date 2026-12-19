@@ -9,6 +9,7 @@ Object.defineProperty(window, 'softwareHub', {
   configurable: false,
   writable: false,
   value: Object.freeze({
+    revealCatalog: () => invokeHub('reveal_catalog'),
     getCatalog: () => invokeHub('get_catalog'),
     openExternal: (url) => invokeHub('open_external', { url }),
     copyCatalogText: (value) => invokeHub('copy_catalog_text', { value }),

@@ -112,12 +112,12 @@ test('background animation pauses when window is hidden and resumes when visible
   assert.equal(sim.frames.size, 1);
 });
 
-test('reduced motion renders once without an animation loop, and high contrast renders nothing', () => {
+test('Windows reduced motion keeps the animation loop, and high contrast renders nothing', () => {
   const reduced = simulate({ reducedMotion: true });
   reduced.ready();
   reduced.runFrame(1000);
-  assert.equal(reduced.calls.draw, 2); // initial clear + one static draw
-  assert.equal(reduced.frames.size, 0);
+  assert.equal(reduced.calls.draw, 2); // initial clear + first draw
+  assert.equal(reduced.frames.size, 1);
   const contrast = simulate({ highContrast: true });
   contrast.ready();
   assert.equal(contrast.frames.size, 0);

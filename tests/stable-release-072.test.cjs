@@ -6,9 +6,9 @@ const path=require('node:path');
 const crypto=require('node:crypto');
 const root=path.join(__dirname,'..');
 const hash=f=>crypto.createHash('sha256').update(fs.readFileSync(path.join(root,f))).digest('hex');
-test('v0.7.2 Stable retains the exact user-approved RC renderer and backend',()=>{
-  assert.equal(hash('web/renderer.js'),'31ed822da57f28b630f9557c542082e56c921b7f32e856f10b5881862cb481c7');
-  assert.equal(hash('src-tauri/src/lib.rs'),'f7e6a43d76c192cb9c262b1a3b16d0d54003394cd94b84fbb36cd9505a356d45');
+test('HF4 preview renderer and backend snapshot',()=>{
+  assert.equal(hash('web/renderer.js'),'1fa43e87875ff44c2aa23a388c89508b34e2ef6b1964f19b51ce39d143e0bc97');
+  assert.equal(hash('src-tauri/src/lib.rs'),'a814e2bfe75b9149b23537346dac17bf389aa93b726ceeb2c4e12bbcb7665765');
 });
 test('v0.7.2 Stable contains the final icon and all approved visual styles',()=>{
   for(const f of ['assets/icon.png','assets/icon.ico','assets/icon-master.png','src-tauri/icons/icon.ico','web/brand-icon.png','web/visual-preview-10.css','web/visual-preview-11.css','web/visual-preview-12.css']){

@@ -554,7 +554,12 @@ async function restoreCache() {
 }
 
 const PROGRAM_CHECK_TIMEOUT_MS = 11000;
-const REFRESH_BUDGET_MS = 35000;
+let stopRequested = false;
+el('stopRefresh')?.addEventListener('click', () => {
+  stopRequested = true;
+  el('stopRefresh').disabled = true;
+  el('stopRefresh').textContent = 'Завершаю текущие запросы…';
+});
 async function checkProgramWithTimeout(program, timeoutMs = PROGRAM_CHECK_TIMEOUT_MS) {
   let timer = null;
   try {
@@ -580,6 +585,11 @@ async function checkVersions({ connectivityChecked = false, programIds = null, b
   if (!sourcesToCheck.length) return;
 
   checking = true;
+  stopRequested = false;
+  if (el('stopRefresh')) {
+    el('stopRefresh').disabled = false;
+    el('stopRefresh').textContent = 'Остановить';
+  }
   el('refreshBtn').disabled = true;
   el('refreshBtn').textContent = background ? '↻ Проверяю…' : '↻ Обновляю…';
 
@@ -636,8 +646,7 @@ async function checkVersions({ connectivityChecked = false, programIds = null, b
     }
 
     let completed = 0;
-    const refreshDeadline = Date.now() + REFRESH_BUDGET_MS;
-    const concurrencyLimit = background ? 2 : 3;
+    const concurrencyLimit = background ? 2 : 5;
     const concurrency = Math.min(concurrencyLimit, Math.max(1, sourcesToCheck.length));
     if (!background) setLoadingOverlay(true, { count:`Проверено 0 из ${sourcesToCheck.length}`, progress:0 });
 
@@ -650,24 +659,28 @@ async function checkVersions({ connectivityChecked = false, programIds = null, b
       });
     };
 
-    let nextIndex = 0;
+    const pending = sourcesToCheck.slice();
+    const active = new Map();
+    function host(p) {
+      const src = p.versionSource;
+      if (sources[sourceId(p)].adapter === 'github-releases') return 'github.com';
+      try { return new URL(src.urls?.[0] || src.url || p.website).hostname; }
+      catch { return p.id; }
+    }
     const worker = async () => {
-      while (nextIndex < sourcesToCheck.length) {
-        const remainingBudgetMs = refreshDeadline - Date.now();
-        if (remainingBudgetMs <= 500) {
-          const deferredPrograms = sourcesToCheck.slice(nextIndex);
-          deferred += deferredPrograms.length;
-          nextIndex = sourcesToCheck.length;
-          for (const program of deferredPrograms) {
-            await logEvent({programId:program.id, status:'deferred', reason:'Общий лимит времени проверки 35 секунд'});
-          }
-          break;
-        }
-        const program = sourcesToCheck[nextIndex++];
-        const effectiveTimeoutMs = Math.max(500, Math.min(PROGRAM_CHECK_TIMEOUT_MS, remainingBudgetMs));
+      while (pending.length && !stopRequested) {
+        const index = pending.findIndex(p => {
+          const key = host(p);
+          return (active.get(key) || 0) < (key === 'github.com' ? 3 : 2);
+        });
+        if (index < 0) return; // Remaining hosts have workers that will drain the queue.
+        const [program] = pending.splice(index, 1);
+        const key = host(program);
+        active.set(key, (active.get(key) || 0) + 1);
         let result;
-        try { result = await checkProgramWithTimeout(program, effectiveTimeoutMs); }
+        try { result = await checkProgramWithTimeout(program); }
         catch (error) { result = { ok:false, reason:'client', message:error?.message || 'Неизвестная ошибка.' }; }
+        finally { active.set(key, active.get(key) - 1); }
 
         const previous = versionCache.get(program.id);
         const now = new Date().toISOString();
@@ -720,6 +733,14 @@ async function checkVersions({ connectivityChecked = false, programIds = null, b
     };
 
     await Promise.all(Array.from({ length:concurrency }, () => worker()));
+    if (pending.length) {
+      finalStatus = 'cancelled';
+      finalReason = 'Остановлено пользователем';
+      deferred = pending.length;
+      for (const program of pending) {
+        await logEvent({programId:program.id, status:'deferred', reason:finalReason});
+      }
+    }
     await window.softwareHub.setVersionCache(serializeCache());
     cacheStatus = 'успешно';
     renderGrid();
@@ -798,6 +819,11 @@ function disableContextMenuAndSelection() {
 function revealInitialCatalog() {
   requestAnimationFrame(() => {
     document.documentElement.dataset.startup = 'ready';
+    const reveal = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+      window.softwareHub.revealCatalog?.().catch(console.error);
+    }));
+    if (document.fonts) document.fonts.ready.then(reveal, reveal);
+    else reveal();
     // Online version checks are manual: only the Refresh button initiates them.
   });
 }

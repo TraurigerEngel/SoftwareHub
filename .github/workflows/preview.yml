@@ -1,0 +1,44 @@
+name: Software Hub HF4 preview
+on:
+  push:
+    branches: [preview/hf4]
+    paths-ignore: ['.github/workflows/audit.yml', 'scripts/smoke-hf4.cjs', '.github/workflows/ui.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - run: npm ci --no-fund --no-audit --ignore-scripts --include=optional
+      - run: npm run build:release
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory Preview
+          Copy-Item src-tauri/target/release/software-hub-tauri.exe Preview/SoftwareHub.exe
+          Get-FileHash Preview/SoftwareHub.exe | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SoftwareHub-HF4-win-x64
+          path: Preview/SoftwareHub.exe
+          if-no-files-found: error
+  tests:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - run: npm ci --no-fund --no-audit --ignore-scripts --include=optional
+      - run: npm run build:web
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib catalog_online_smoke -- --ignored --nocapture
