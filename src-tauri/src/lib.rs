@@ -465,7 +465,8 @@ fn check_cpu_z_early(p: &Value, source: &Value, client: &reqwest::blocking::Clie
 }
 
 fn version_cmp(a: &str,b: &str) -> Ordering {
-    let numbers = Regex::new(r"\d+").expect("safe regex");
+    static NUMBERS: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    let numbers = NUMBERS.get_or_init(|| Regex::new(r"\d+").expect("safe regex"));
     let aa: Vec<u64> = numbers.find_iter(a).filter_map(|m|m.as_str().parse().ok()).collect();
     let bb: Vec<u64> = numbers.find_iter(b).filter_map(|m|m.as_str().parse().ok()).collect();
     for i in 0..aa.len().max(bb.len()) {
@@ -492,6 +493,15 @@ fn configured_fallback(p: &Value, source: &Value, why: &str) -> Value {
         "verification":"configured-fallback","transport":"configured-fallback",
         "reason":why,"message":why,"rule":{"type":"configured-fallback"}})
 }
+fn preview_tag(raw: &str) -> bool {
+    static TAG: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    TAG.get_or_init(|| Regex::new(r"(?i)(?:^|[-._ +])(?:rc|beta|alpha|preview|nightly)(?:$|[-._ +0-9])").unwrap()).is_match(raw)
+}
+#[test]
+fn preview_tag_boundaries() {
+    for tag in ["v2.0-RC1","1.2 Beta 3","v3.0-PREVIEW.1","v5.0-alpha"] { assert!(preview_tag(tag)); }
+    for tag in ["v3.5","v2.0-archive","2026.1"] { assert!(!preview_tag(tag)); }
+}
 fn pick_releases<'a>(list: &'a [Value], policy: &Value) -> Option<(String, &'a Value)> {
     let include_pre = policy.get("includePrerelease").and_then(Value::as_bool).unwrap_or(false);
     let field_name = policy.get("versionField").and_then(Value::as_str).unwrap_or("tag_name");
@@ -504,7 +514,7 @@ fn pick_releases<'a>(list: &'a [Value], policy: &Value) -> Option<(String, &'a V
         if release.get("draft").and_then(Value::as_bool).unwrap_or(false) { continue; }
         let raw = field(release,field_name);
         if raw.is_empty() { continue; }
-        if !include_pre && (release.get("prerelease").and_then(Value::as_bool).unwrap_or(false) || raw.contains("-rc") || raw.contains("-beta") || raw.contains("-alpha")) {continue;}
+        if !include_pre && (release.get("prerelease").and_then(Value::as_bool).unwrap_or(false) || preview_tag(raw)) {continue;}
         if exclude.as_ref().is_some_and(|re| re.is_match(raw).unwrap_or(false)) { continue; }
         let version = if let Some(re) = regex.as_ref() {
             match re.captures(raw).ok().flatten() { Some(caps) => caps.get(1).or_else(||caps.get(0)).map(|m|m.as_str().to_string()).unwrap_or_default(), None => continue }
@@ -561,7 +571,7 @@ fn check_github(p: &Value, source: &Value, configs: &Value, client: &reqwest::bl
             let published = published_re.captures(block).map(|c|c[1].to_string()).unwrap_or_default();
             let tag = link.split("/releases/tag/").nth(1).unwrap_or("").split('?').next().unwrap_or("");
             if tag.is_empty() {continue;}
-            releases.push(json!({"tag_name":tag,"name":title,"published_at":published,"html_url":link,"draft":false,"prerelease":tag.contains("-rc") || tag.contains("-beta") || tag.contains("-alpha")}));
+            releases.push(json!({"tag_name":tag,"name":title,"published_at":published,"html_url":link,"draft":false,"prerelease":preview_tag(tag)}));
         }
       }
     }
@@ -687,6 +697,8 @@ fn winget_package_for(id: &str) -> Option<(&'static str, &'static str)> {
         "afterburner" => Some(("manifests/g/Guru3D/Afterburner", "Guru3D.Afterburner")),
         "gpu-z" => Some(("manifests/t/TechPowerUp/GPU-Z", "TechPowerUp.GPU-Z")),
         "nvcleanstall" => Some(("manifests/t/TechPowerUp/NVCleanstall", "TechPowerUp.NVCleanstall")),
+        "crystaldiskinfo" => Some(("manifests/c/CrystalDewWorld/CrystalDiskInfo", "CrystalDewWorld.CrystalDiskInfo")),
+        "crystaldiskmark" => Some(("manifests/c/CrystalDewWorld/CrystalDiskMark", "CrystalDewWorld.CrystalDiskMark")),
         "rtss" => Some(("manifests/g/Guru3D/RTSS", "Guru3D.RTSS")),
         _ => None,
     }
@@ -733,14 +745,14 @@ fn winget_display_version(program_id: &str, manifest_version: &str) -> Option<St
     }
     // Malwarebytes officially publishes 8.8.1, while WinGet's file build is 8.8.1.639.
     if program_id == "adwcleaner" { Some(segments[..3].join(".")) }
-    else if matches!(program_id, "afterburner" | "gpu-z" | "nvcleanstall" | "rtss") && segments.len()==3 { Some(manifest_version.to_owned()) }
+    else if matches!(program_id, "afterburner" | "gpu-z" | "nvcleanstall" | "rtss" | "crystaldiskinfo" | "crystaldiskmark") && segments.len()==3 { Some(manifest_version.to_owned()) }
     else { None }
 }
 
 // A stale community manifest must not downgrade GPU-Z, NVCleanstall or RTSS
 // below the configured stable version. If GitHub is behind, keep fallback.
 fn winget_meets_configured_version_floor(program_id: &str, version: &str, source: &Value) -> bool {
-    if !matches!(program_id, "gpu-z" | "nvcleanstall" | "rtss") { return true; }
+    if !matches!(program_id, "gpu-z" | "nvcleanstall" | "rtss" | "crystaldiskinfo" | "crystaldiskmark") { return true; }
     let baseline = field(source, "fallbackVersion");
     baseline.is_empty() || version_cmp(version, baseline) != Ordering::Less
 }
@@ -788,6 +800,20 @@ fn rtss_version_from_official_index(raw: &str, index_url: &str, source: &Value) 
     versions.into_iter().max_by(|a, b| version_cmp(a, b))
 }
 
+// A HEAD response from a hard-coded file only proves that the old file
+// still exists. Obtain the current installer link from the vendor first.
+fn radmin_link(html: &str) -> Option<&str> {
+    let pattern = Regex::new(r#"(?i)<a\b[^>]*?\shref\s*=\s*["'](https://download\.radmin-vpn\.com/download/files/Radmin_VPN_[0-9]+(?:\.[0-9]+){3}\.exe)["']"#).unwrap();
+    pattern.captures(html)?.get(1).map(|m| m.as_str())
+}
+#[test]
+fn radmin_requires_vendor_anchor() {
+    let link = "https://download.radmin-vpn.com/download/files/Radmin_VPN_2.1.4951.1.exe";
+    assert_eq!(radmin_link(&format!(r#"<a href="{link}">Download</a>"#)), Some(link));
+    assert_eq!(radmin_link(&format!(r#"<a href="https://invalid.example/{link}">"#)), None);
+    assert_eq!(radmin_link(link), None);
+}
+
 fn check_official(p: &Value, source: &Value, adapter: &str, client: &reqwest::blocking::Client) -> Value {
     if field(p, "id") == "cpu-z" && adapter == "official-page" {
         return check_cpu_z_early(p, source, client);
@@ -799,7 +825,16 @@ fn check_official(p: &Value, source: &Value, adapter: &str, client: &reqwest::bl
     }
     // Never scan the general Guru3D download index for an RTSS version: its
     // unrelated download cards can be newer than the actual RTSS release.
-    let urls: Vec<&str> = if let Some(a) = source.get("urls").and_then(Value::as_array) {
+    let vendor_html;
+    let urls: Vec<&str> = if field(p,"id") == "radminvpn" && adapter == "official-download" {
+        let home = "https://www.radmin-vpn.com/";
+        match fetch_limited(client, home, reqwest::Method::GET) {
+            Ok((html, landed, _)) if same_official_page(home, &landed) => vendor_html = html,
+            _ => return default_failure("radmin-page-unavailable"),
+        }
+        let Some(link) = radmin_link(&vendor_html) else { return default_failure("radmin-link-not-found"); };
+        vec![link]
+    } else if let Some(a) = source.get("urls").and_then(Value::as_array) {
         a.iter().filter_map(Value::as_str).collect()
     } else { vec![field(source, "url")] };
     if urls.is_empty() || urls.iter().any(|u| normalized_https(u).is_none()) { return default_failure("https-required"); }
@@ -834,6 +869,9 @@ fn check_official(p: &Value, source: &Value, adapter: &str, client: &reqwest::bl
             continue;
         }
         if adapter == "official-download" {
+            if field(p,"id") == "radminvpn" && !same_official_page(url, &final_url) {
+                return default_failure("radmin-link-mismatch");
+            }
             let filename_info = format!("{} {}", final_url, headers.get("content-disposition").and_then(|n|n.to_str().ok()).unwrap_or(""));
             let matches = match_pattern(&filename_info, &json!({"filenamePattern":field(source,"filenamePattern")}), "filenamePattern", "i");
             let version = field(source, "versionOverride").to_owned();
@@ -886,9 +924,14 @@ fn check_official(p: &Value, source: &Value, adapter: &str, client: &reqwest::bl
                 "transport":"python-rss","rule":{"type":"python-official-rss-stable"}});
         }
     }
+    if matches!(field(p,"id"), "crystaldiskinfo" | "crystaldiskmark") {
+        if let Some(verified) = check_winget_community_version(p, source, client) {
+            return verified;
+        }
+    }
     // Try community WinGet metadata only on an explicit vendor HTTP 403. No
     // browser spoofing, no automatic downloads and no assumed release dates.
-    if !any_content && last_fetch_error.as_deref() == Some("HTTP 403") && !probe_official_html {
+    if !matches!(field(p,"id"), "crystaldiskinfo" | "crystaldiskmark") && !any_content && last_fetch_error.as_deref() == Some("HTTP 403") && !probe_official_html {
         if let Some(verified) = check_winget_community_version(p, source, client) {
             return verified;
         }
@@ -927,7 +970,10 @@ async fn check_version(program_id:String,max_timeout_ms:Option<u64>) -> Value {
         let source=&program["versionSource"];
         // Guru3D and its index may block automated traffic; reserve enough of
         // the UI's 11-second budget for RTSS's verified WinGet fallback.
-        let attempts = if adapter == "github-releases" { 2 } else {
+        let attempts = if adapter == "github-releases" || matches!(field(program,"id"),"python-windows"|"radminvpn") { 2 }
+        else if matches!(field(program,"id"), "crystaldiskinfo" | "crystaldiskmark") { 4 }
+        else if winget_package_for(field(program,"id")).is_some() { 3 }
+        else {
             source.get("urls").and_then(Value::as_array).map_or(1, |a| a.len().max(1) as u64)
         };
         let vendor_timeout = if field(&program,"id") == "rtss" { timeout.min(1800) }
@@ -1331,6 +1377,16 @@ mod cache_tests {
         assert_eq!(winget_package_for("visualcpp"), None);
         assert_eq!(winget_package_for("rtss"), Some(("manifests/g/Guru3D/RTSS", "Guru3D.RTSS")));
         assert_eq!(winget_package_for("java8"), None);
+    }
+
+    #[test]
+    fn crystal_manifest_floor_and_identity() {
+        for (id, name) in [("crystaldiskmark","CrystalDewWorld.CrystalDiskMark"),("crystaldiskinfo","CrystalDewWorld.CrystalDiskInfo")] {
+            assert_eq!(winget_package_for(id).unwrap().1,name);
+            let source=json!({"fallbackVersion":"9.0.3"});
+            assert!(!winget_meets_configured_version_floor(id,"9.0.2",&source));
+            assert_eq!(winget_display_version(id,"9.0.4").as_deref(),Some("9.0.4"));
+        }
     }
 
     #[test]
@@ -1777,8 +1833,18 @@ fn catalog_online_smoke() {
                 let started=std::time::Instant::now();
                 let result=tauri::async_runtime::block_on(check_version(id.to_owned(),Some(11000)));
                 let status=if result["configuredFallback"]==true {"reserve"} else if result["ok"]==true {"online"} else {"error"};
-                println!("HUBCHECK {} {} {} {} {}",id, status,started.elapsed().as_millis(),safe_log_text(field(&result,"version")), safe_log_text(field(&result,"reason")));
+                println!("HUBCHECK {} {} {} {} {} {}",id, status,started.elapsed().as_millis(),safe_log_text(field(&result,"version")), safe_log_text(field(&result,"reason")),safe_log_text(field(&result,"transport")));
             });
         }
     });
+}
+
+#[test]
+#[ignore = "Explicit network smoke test against community package manifests"]
+fn crystal_online_backup() {
+    let client = http_client(2500).unwrap();
+    for p in catalog().iter().filter(|p|matches!(field(p,"id"),"crystaldiskinfo"|"crystaldiskmark")) {
+        let version = check_winget_community_version(p, &p["versionSource"], &client);
+        println!("BACKUP {} {:?}",field(p,"id"),version.as_ref().map(|v|field(v,"version")));
+    }
 }

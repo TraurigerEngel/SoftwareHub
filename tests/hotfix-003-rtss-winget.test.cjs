@@ -20,7 +20,7 @@ test('Hotfix 003: RTSS has exactly scoped WinGet community version manifest fall
 });
 
 test('Hotfix 003: RTSS source label is correctly disclosed; no silent vendor claim',()=>{
- assert.match(ui,/\['adwcleaner', 'afterburner', 'gpu-z', 'nvcleanstall', 'rtss'\]\.includes\(program\.id\)/);
+ assert.match(ui,/\['adwcleaner', 'afterburner', 'gpu-z', 'nvcleanstall', 'rtss', 'crystaldiskinfo', 'crystaldiskmark'\]\.includes\(program\.id\)/);
  assert.match(ui,/return 'WinGet \(сообщество\)'/);
  assert.equal(rtss.website,'https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/');
  assert.equal(rtss.actions[0].url,rtss.website);

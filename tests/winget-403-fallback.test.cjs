@@ -40,14 +40,14 @@ test('unchanged official vendor download buttons and original sources', () => {
 
 test('GPU-Z 403 fallback uses only exact TechPowerUp.GPU-Z WinGet version manifest', () => {
   assert.match(lib, /"gpu-z"\s*=>\s*Some\(\("manifests\/t\/TechPowerUp\/GPU-Z", "TechPowerUp\.GPU-Z"\)\)/);
-  assert.match(lib, /matches!\(program_id, "afterburner" \| "gpu-z" \| "nvcleanstall" \| "rtss"\) && segments\.len\(\)==3/);
+  assert.match(lib, /matches!\(program_id, "afterburner" \| "gpu-z" \| "nvcleanstall" \| "rtss" \| "crystaldiskinfo" \| "crystaldiskmark"\) && segments\.len\(\)==3/);
   assert.match(lib, /winget_confirm_version_manifest\(&raw_manifest, package, &directory\)/);
   assert.match(lib, /last_fetch_error\.as_deref\(\) == Some\("HTTP 403"\)/);
 });
 
 test('GPU-Z WinGet cannot replace 2.71.0 with older community version or invent release date', () => {
   assert.match(lib, /if !winget_meets_configured_version_floor\(id, &version, source\) \{ return None; \}/);
-  assert.match(lib, /!matches!\(program_id, "gpu-z" \| "nvcleanstall" \| "rtss"\)/);
+  assert.match(lib, /!matches!\(program_id, "gpu-z" \| "nvcleanstall" \| "rtss" \| "crystaldiskinfo" \| "crystaldiskmark"\)/);
   assert.match(lib, /version_cmp\(version, baseline\) != Ordering::Less/);
   assert.match(lib, /"publishedAt":null,"publishedAtText":null/);
   assert.match(lib, /"transport":"winget-community-manifest"/);
@@ -68,7 +68,7 @@ test('GPU-Z vendor page and download link stay unchanged in catalog', () => {
 
 test('NVCleanstall WinGet fallback only after HTTP 403, using exact manifest and no release date', () => {
   assert.match(lib, /"nvcleanstall"\s*=>\s*Some\(\("manifests\/t\/TechPowerUp\/NVCleanstall", "TechPowerUp\.NVCleanstall"\)\)/);
-  assert.match(lib, /matches!\(program_id, "afterburner" \| "gpu-z" \| "nvcleanstall" \| "rtss"\) && segments\.len\(\)==3/);
+  assert.match(lib, /matches!\(program_id, "afterburner" \| "gpu-z" \| "nvcleanstall" \| "rtss" \| "crystaldiskinfo" \| "crystaldiskmark"\) && segments\.len\(\)==3/);
   assert.match(lib, /last_fetch_error\.as_deref\(\) == Some\("HTTP 403"\)/);
   assert.match(lib, /winget_confirm_version_manifest\(&raw_manifest, package, &directory\)/);
   assert.match(lib, /"publishedAt":null,"publishedAtText":null/);
@@ -76,7 +76,7 @@ test('NVCleanstall WinGet fallback only after HTTP 403, using exact manifest and
 
 test('NVCleanstall has a minimum known version and cannot silently downgrade', () => {
   assert.match(lib, /if !winget_meets_configured_version_floor\(id, &version, source\) \{ return None; \}/);
-  assert.match(lib, /!matches!\(program_id, "gpu-z" \| "nvcleanstall" \| "rtss"\)/);
+  assert.match(lib, /!matches!\(program_id, "gpu-z" \| "nvcleanstall" \| "rtss" \| "crystaldiskinfo" \| "crystaldiskmark"\)/);
   assert.match(lib, /version_cmp\(version, baseline\) != Ordering::Less/);
   assert.match(lib, /winget_nvcleanstall_exact_manifest_and_stale_community_guard/);
 });

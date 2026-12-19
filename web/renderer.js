@@ -44,7 +44,7 @@ function sourceId(program) {
 function sourceLabel(program) {
   const live = versionCache.get(program.id);
   if (live?.ok && live?.transport === 'winget-community-manifest' &&
-      ['adwcleaner', 'afterburner', 'gpu-z', 'nvcleanstall', 'rtss'].includes(program.id)) {
+      ['adwcleaner', 'afterburner', 'gpu-z', 'nvcleanstall', 'rtss', 'crystaldiskinfo', 'crystaldiskmark'].includes(program.id)) {
     return 'WinGet (сообщество)';
   }
   const id = sourceId(program);

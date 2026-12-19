@@ -30,15 +30,18 @@
     function resize(){
       const root=document.documentElement;
       const rect=canvas.getBoundingClientRect();
+      const oldW=w,oldH=h,oldDpr=dpr;
       dpr=Math.min(window.devicePixelRatio||1,1.5);
       w=Math.max(1,Math.round(rect.width||root.clientWidth||innerWidth));
       h=Math.max(1,Math.round(rect.height||root.clientHeight||innerHeight));
+      if(oldW===w&&oldH===h&&oldDpr===dpr) return false;
       const pixelW=Math.max(1,Math.ceil(w*dpr));
       const pixelH=Math.max(1,Math.ceil(h*dpr));
       if(canvas.width!==pixelW) canvas.width=pixelW;
       if(canvas.height!==pixelH) canvas.height=pixelH;
       ctx.setTransform(dpr,0,0,dpr,0,0);
       ctx.clearRect(0,0,w,h);
+      return true;
     }
     const clusters=[
       [.06,.12,.16],[.16,.25,.12],[.28,.11,.12],[.43,.18,.10],
@@ -80,8 +83,8 @@
       rafId=0;
     }
     resize();rebuild();
-    window.addEventListener('resize',()=>{resize();rebuild();},{passive:true});
-    window.visualViewport?.addEventListener('resize',()=>{resize();rebuild();},{passive:true});
+    window.addEventListener('resize',()=>{if(resize())rebuild();},{passive:true});
+    window.visualViewport?.addEventListener('resize',()=>{if(resize())rebuild();},{passive:true});
     document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAnimation();else startAnimation();});
     contrastQuery?.addEventListener?.('change',()=>{stopAnimation();if(!contrastQuery.matches)startAnimation();else ctx.clearRect(0,0,w,h);});
     startAnimation();

@@ -23,6 +23,28 @@ jobs:
           New-Item -ItemType Directory Preview
           Copy-Item src-tauri/target/release/software-hub-tauri.exe Preview/SoftwareHub.exe
           Get-FileHash Preview/SoftwareHub.exe | Format-List
+      - name: Native Windows launch
+        shell: pwsh
+        run: |
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public class Dwm {
+            [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
+          }
+          "@
+          $app = Start-Process ./Preview/SoftwareHub.exe -PassThru
+          try {
+            Start-Sleep -Seconds 7
+            $app.Refresh()
+            if ($app.HasExited -or !$app.Responding -or $app.MainWindowHandle -eq 0) { throw 'No responsive native window' }
+            $hidden = 1
+            $result = [Dwm]::DwmGetWindowAttribute($app.MainWindowHandle,14,[ref]$hidden,4)
+            Write-Host "Window $($app.MainWindowTitle) DWM $result cloak $hidden"
+            if ($result -eq 0 -and ($hidden -band 1)) { throw 'Window still cloaked' }
+          } finally {
+            if (!$app.HasExited) { $app.Kill() }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: SoftwareHub-HF4-win-x64
@@ -42,3 +64,4 @@ jobs:
       - run: npm run build:web
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib catalog_online_smoke -- --ignored --nocapture
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib crystal_online_backup -- --ignored --nocapture
